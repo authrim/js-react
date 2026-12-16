@@ -358,4 +358,48 @@ describe('AuthrimProvider retrofit DX & guarantees', () => {
     expect(screen.getByTestId('error').textContent).toBe(AUTHRIM_REACT_ERROR_CODES.INIT_FAILED);
     expect(onError).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps client boot and session restoration stable across parent re-renders with inline object/array props', async () => {
+    const controller = createMockAuthrimController({
+      initialUser: TEST_USER,
+      initialSession: TEST_SESSION,
+    });
+    const createClient = vi.fn().mockResolvedValue(controller.client);
+
+    function Wrapper({ tick }: { tick: number }) {
+      return (
+        <AuthrimProvider
+          issuer="https://auth.sgrastar.com"
+          clientId="lexicon-web"
+          scopes={['openid', 'profile']}
+          storage={{ storage: 'memory', prefix: 'lexicon' }}
+          serverSession={{ sessionEndpoint: '/api/session', logoutEndpoint: '/api/logout' }}
+          csrf={{ cookieName: 'authrim_csrf', headerName: 'X-Authrim-CSRF' }}
+          diagnosticLogging={{ enabled: false }}
+          createClient={createClient}
+        >
+          <span data-testid="tick">{tick}</span>
+          <TestHarness />
+        </AuthrimProvider>
+      );
+    }
+
+    const { rerender } = render(<Wrapper tick={1} />);
+    await waitFor(() => {
+      expect(screen.getByTestId('status').textContent).toBe('authenticated');
+    });
+
+    const initialSessionGetCalls = vi.mocked(controller.client.session.get).mock.calls.length;
+    const initialOnCalls = vi.mocked(controller.client.on).mock.calls.length;
+    expect(createClient).toHaveBeenCalledTimes(1);
+
+    // Re-render parent multiple times with newly constructed inline object/array literals
+    rerender(<Wrapper tick={2} />);
+    rerender(<Wrapper tick={3} />);
+
+    expect(screen.getByTestId('tick').textContent).toBe('3');
+    expect(createClient).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(controller.client.session.get).mock.calls.length).toBe(initialSessionGetCalls);
+    expect(vi.mocked(controller.client.on).mock.calls.length).toBe(initialOnCalls);
+  });
 });

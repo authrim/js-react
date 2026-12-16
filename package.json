@@ -1,7 +1,7 @@
 {
   "name": "@authrim/react",
   "packageManager": "pnpm@9.15.0",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "Retrofit-friendly, headless-first React SDK for Authrim authentication",
   "type": "module",
   "main": "./dist/index.cjs",

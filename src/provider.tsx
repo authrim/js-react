@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createAuthrim,
   failure,
@@ -25,6 +25,7 @@ import {
   isValidHttpUrl,
   resolveBoundaryDescriptor,
   resolveEffectiveProfile,
+  stableSerializeConfig,
   type ResolvedBoundaryDescriptor,
 } from './client-lifecycle.js';
 import { AuthrimContext } from './context.js';
@@ -46,8 +47,7 @@ import type {
   AuthrimSignInMethod,
   AuthrimStatus,
 } from './types.js';
-
-const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
+import { useIsomorphicLayoutEffect } from './use-isomorphic-layout-effect.js';
 
 interface BoundaryLayoutLifecycleProps {
   onMount: () => void;
@@ -94,6 +94,15 @@ function getPrincipalKey(candidate: User | null | undefined): string | null {
  * `<Suspense>`) never leaks or swaps credentials across tenants while a transition is suspended (T-01).
  */
 export function AuthrimProvider(props: AuthrimProviderProps) {
+  const scopesKey = stableSerializeConfig(props.scopes);
+  const resourceKey = stableSerializeConfig(props.resource);
+  const allowedOriginsKey = stableSerializeConfig(props.allowedOrigins);
+  const storageKey = stableSerializeConfig(props.storage);
+  const securityKey = stableSerializeConfig(props.security);
+  const serverSessionKey = stableSerializeConfig(props.serverSession);
+  const csrfKey = stableSerializeConfig(props.csrf);
+  const diagnosticLoggingKey = stableSerializeConfig(props.diagnosticLogging);
+
   const descriptor = useMemo(
     () =>
       resolveBoundaryDescriptor({
@@ -124,22 +133,21 @@ export function AuthrimProvider(props: AuthrimProviderProps) {
       props.clientId,
       props.tenantId,
       props.redirectUri,
-      props.scopes?.join(' '),
-      Array.isArray(props.resource) ? props.resource.join('|') : props.resource,
+      scopesKey,
+      resourceKey,
       props.audience,
-      props.allowedOrigins?.join('|'),
+      allowedOriginsKey,
       props.allowSameOriginAuthFetch,
-      typeof props.storage === 'string' ? props.storage : props.storage?.storage,
-      typeof props.storage === 'object' ? props.storage?.prefix : undefined,
+      storageKey,
       props.profile,
       props.browserPublicClientMode,
       props.browserRefreshTokenPolicy,
-      props.security,
-      props.serverSession,
-      props.csrf,
+      securityKey,
+      serverSessionKey,
+      csrfKey,
       props.checkResource,
       props.silentLoginRedirectUri,
-      props.diagnosticLogging,
+      diagnosticLoggingKey,
     ]
   );
 
@@ -608,6 +616,47 @@ function AuthrimBoundaryProvider({
     };
   }, [operationTracker]);
 
+  const bootClientConfigRef = useRef({
+    issuer: trimmedIssuer,
+    clientId: trimmedClientId,
+    tenantId,
+    redirectUri,
+    scopes,
+    resource,
+    audience,
+    allowedOrigins: resolvedAllowedOrigins,
+    storage: normalizedStorage,
+    profile,
+    browserPublicClientMode,
+    browserRefreshTokenPolicy,
+    security,
+    serverSession,
+    csrf,
+    checkResource,
+    silentLoginRedirectUri,
+    diagnosticLogging,
+  });
+  bootClientConfigRef.current = {
+    issuer: trimmedIssuer,
+    clientId: trimmedClientId,
+    tenantId,
+    redirectUri,
+    scopes,
+    resource,
+    audience,
+    allowedOrigins: resolvedAllowedOrigins,
+    storage: normalizedStorage,
+    profile,
+    browserPublicClientMode,
+    browserRefreshTokenPolicy,
+    security,
+    serverSession,
+    csrf,
+    checkResource,
+    silentLoginRedirectUri,
+    diagnosticLogging,
+  };
+
   // Boundary client lifecycle effect
   useEffect(() => {
     let effectCancelled = false;
@@ -647,26 +696,7 @@ function AuthrimBoundaryProvider({
         } else {
           let promise = clientBootPromiseRef.current;
           if (!promise) {
-            const clientConfig = buildAuthrimClientConfig({
-              issuer: trimmedIssuer,
-              clientId: trimmedClientId,
-              tenantId,
-              redirectUri,
-              scopes,
-              resource,
-              audience,
-              allowedOrigins: resolvedAllowedOrigins,
-              storage: normalizedStorage,
-              profile,
-              browserPublicClientMode,
-              browserRefreshTokenPolicy,
-              security,
-              serverSession,
-              csrf,
-              checkResource,
-              silentLoginRedirectUri,
-              diagnosticLogging,
-            });
+            const clientConfig = buildAuthrimClientConfig(bootClientConfigRef.current);
             promise = createClient(clientConfig);
             clientBootPromiseRef.current = promise;
           }
@@ -952,34 +982,21 @@ function AuthrimBoundaryProvider({
     };
   }, [
     advanceAuthGeneration,
-    audience,
     authFetch,
     autoHandleCallback,
-    browserPublicClientMode,
-    browserRefreshTokenPolicy,
     canUseInitialHydration,
-    checkResource,
     classifyIncomingLoginEvent,
     commitAnonymousState,
     commitLoginState,
     commitRefreshedState,
     createClient,
-    csrf,
-    diagnosticLogging,
+    descriptor.boundaryKey,
     externalClient,
     hasValidConfig,
     isAuthGenerationCurrent,
-    normalizedStorage,
+    normalizedStorage?.prefix,
     operationTracker,
-    profile,
-    redirectUri,
     reportError,
-    resolvedAllowedOrigins,
-    resource,
-    scopes,
-    security,
-    serverSession,
-    silentLoginRedirectUri,
     tenantId,
     trimmedClientId,
     trimmedIssuer,

@@ -1,12 +1,4 @@
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-} from 'react';
+import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type {
   Authrim,
   AuthError,
@@ -18,6 +10,7 @@ import type {
 } from '@authrim/web';
 import { AuthrimContext } from './context.js';
 import { normalizeUnknownError } from './errors.js';
+import { useIsomorphicLayoutEffect } from './use-isomorphic-layout-effect.js';
 import type {
   AuthrimContextValue,
   AuthrimReactFetch,
@@ -129,7 +122,7 @@ export function usePermission(
   const enabled = options?.enabled ?? true;
   const serialized = serializePermissionInput(permission);
   const permissionRef = useRef(permission);
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     permissionRef.current = permission;
   }, [permission]);
 
@@ -237,7 +230,7 @@ export function usePermissions(
   const stopOnDeny = options?.stopOnDeny;
   const serializedBatch = JSON.stringify(permissions);
   const permissionsRef = useRef(permissions);
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     permissionsRef.current = permissions;
   }, [permissions]);
 

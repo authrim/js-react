@@ -18,6 +18,20 @@ export function getExternalClientId(client: Authrim): number {
   return id;
 }
 
+export function stableSerializeConfig(value: unknown): string {
+  if (value === undefined) return 'undefined';
+  if (value === null || typeof value !== 'object') {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return `[${value.map((item) => stableSerializeConfig(item)).join(',')}]`;
+  }
+  const entries = Object.entries(value as Record<string, unknown>)
+    .filter(([, v]) => v !== undefined)
+    .sort(([a], [b]) => a.localeCompare(b));
+  return `{${entries.map(([k, v]) => `${JSON.stringify(k)}:${stableSerializeConfig(v)}`).join(',')}}`;
+}
+
 export interface ResolvedBoundaryDescriptor {
   boundaryKey: string;
   trimmedIssuer: string;
@@ -75,7 +89,7 @@ export function resolveBoundaryDescriptor(
 
   const configSignature = props.client
     ? `external:${getExternalClientId(props.client)}`
-    : JSON.stringify({
+    : stableSerializeConfig({
         issuer: trimmedIssuer,
         clientId: trimmedClientId,
         tenantId: props.tenantId,

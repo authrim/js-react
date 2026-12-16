@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type {
   AuthError,
   AuthResponse,
@@ -10,6 +10,7 @@ import type {
 } from '@authrim/web';
 import { getClientIdentityTag, useAuth, usePermission } from './hooks.js';
 import { sha256Hex } from './sha256.js';
+import { useIsomorphicLayoutEffect } from './use-isomorphic-layout-effect.js';
 
 export interface SignedInProps {
   children: ReactNode | ((context: { user: User; session: Session | null }) => ReactNode);
@@ -175,7 +176,7 @@ export function AuthrimCallback({
 
   const onSuccessRef = useRef(onSuccess);
   const onErrorRef = useRef(onError);
-  useLayoutEffect(() => {
+  useIsomorphicLayoutEffect(() => {
     onSuccessRef.current = onSuccess;
     onErrorRef.current = onError;
   }, [onError, onSuccess]);
