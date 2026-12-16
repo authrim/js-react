@@ -1,0 +1,135 @@
+name: Publish to npm
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "package.json"
+      - "tsup.config.ts"
+      - "tsconfig.json"
+      - ".github/workflows/publish.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      # Keep these revisions paired with the Core and Web SDK versions required by React.
+      - name: Checkout matching Core SDK
+        env:
+          CORE_SDK_REVISION: 00eaefa5445f6467fc08120f44126d3138ed3ca0
+        run: |
+          git init ../js-core
+          git -C ../js-core remote add origin https://github.com/authrim/js-core.git
+          git -C ../js-core fetch --depth 1 origin "$CORE_SDK_REVISION"
+          git -C ../js-core checkout --detach FETCH_HEAD
+
+      - name: Checkout matching Web SDK
+        env:
+          WEB_SDK_REVISION: 5649b789331d6296e5291327072f09dc51439226
+        run: |
+          git init ../js-web
+          git -C ../js-web remote add origin https://github.com/authrim/js-web.git
+          git -C ../js-web fetch --depth 1 origin "$WEB_SDK_REVISION"
+          git -C ../js-web checkout --detach FETCH_HEAD
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Build Core SDK
+        run: pnpm --filter @authrim/core build
+
+      - name: Build Web SDK
+        run: pnpm --filter @authrim/web build
+
+      - name: Build
+        run: pnpm build
+
+      - name: Format check
+        run: pnpm format:check
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Run tests
+        run: pnpm test
+
+      - name: Prepare npm package artifact
+        run: |
+          pnpm pack --pack-destination package-artifacts
+          mkdir npm-package
+          tar -xzf package-artifacts/authrim-react-*.tgz --strip-components=1 -C npm-package
+          node -e "
+            const pkg = require('./npm-package/package.json');
+            const deps = { ...pkg.dependencies, ...pkg.peerDependencies };
+            for (const [name, spec] of Object.entries(deps)) {
+              if (String(spec).startsWith('workspace:')) {
+                throw new Error('Unresolved workspace protocol in ' + name + ': ' + spec);
+              }
+            }
+          "
+
+      - name: Upload npm package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: npm-package
+          path: npm-package
+          if-no-files-found: error
+
+  publish:
+    runs-on: ubuntu-latest
+    needs: build
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+
+      - name: Download npm package artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: npm-package
+          path: npm-package
+
+      - name: Configure npm registry
+        run: npm config set registry https://registry.npmjs.org
+
+      - name: Check if version changed
+        id: version-check
+        run: |
+          PACKAGE_VERSION=$(node -p "require('./npm-package/package.json').version")
+          NPM_VERSION=$(npm view @authrim/react version 2>/dev/null || echo "0.0.0")
+          echo "package_version=$PACKAGE_VERSION" >> "$GITHUB_OUTPUT"
+          echo "npm_version=$NPM_VERSION" >> "$GITHUB_OUTPUT"
+          if [ "$PACKAGE_VERSION" != "$NPM_VERSION" ]; then
+            echo "should_publish=true" >> "$GITHUB_OUTPUT"
+            echo "Version changed: $NPM_VERSION -> $PACKAGE_VERSION"
+          else
+            echo "should_publish=false" >> "$GITHUB_OUTPUT"
+            echo "Version unchanged: $PACKAGE_VERSION"
+          fi
+
+      - name: Publish to npm
+        if: steps.version-check.outputs.should_publish == 'true'
+        run: npm publish ./npm-package --access public --provenance --ignore-scripts
