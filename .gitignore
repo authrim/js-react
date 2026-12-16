@@ -1,0 +1,72 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+build/
+*.tsbuildinfo
+
+# Test & coverage
+coverage/
+.nyc_output/
+playwright-report/
+test-results/
+.vitest-cache/
+
+# Environment & Authrim local config / secrets
+.env
+.env.*
+!.env.example
+*.local
+.dev.vars
+.dev.vars.*
+.authrim/
+wrangler.*.toml
+.keys/
+secrets/
+*.pem
+*.key
+*.db
+*.sqlite
+*.sqlite3
+
+# Package manager auth & tarballs
+.npmrc
+.yarnrc.yml
+*.tgz
+
+# Caches
+.turbo/
+.cache/
+.eslintcache
+.prettiercache
+
+# Logs
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+lerna-debug.log*
+
+# IDE & AI tooling
+.idea/
+.vscode/
+*.swp
+*.swo
+*.sublime-*
+.claude/
+.cursor/
+
+# OS
+.DS_Store
+Thumbs.db
+*.orig
+
+# Temporary & backup files
+tmp/
+temp/
+*.tmp
+*.bak
+*.backup
